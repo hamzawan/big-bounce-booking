@@ -9,12 +9,12 @@
 
 <!--
   Booking page: time slot, tickets, add-ons, Ticketing Protection and a
-  discount code, then on to checkout_payment.html to pay.
+  discount code, then on to authorizenet_payment.html to pay.
 
   Usage:  booking.html?event_id=<uuid>
           booking.html?booking_id=<uuid>     reopen a pending booking
 
-  The backend base URL resolves as on checkout_payment.html:
+  The backend base URL resolves as on authorizenet_payment.html:
   ?api=<base>, then window.PAYMENT_API_BASE, then DEFAULT_API_BASE. The
   same base is handed on to the payment page, so a booking is always paid
   on the backend that made it.
@@ -74,6 +74,11 @@
   .pay-title { font-size: 22px; margin: 18px 0 4px; }
   .secure { margin: 0 0 14px; color: #12603a; font-size: 14px; }
   #pay-frame { border: 1px solid var(--line) !important; border-radius: 12px; padding: 0; }
+  /* Out of sight while a payment is processing, but still laid out: the card
+     form inside the frame cannot size itself when it is not displayed. */
+  #payment-section.parked {
+    position: absolute; left: -10000px; top: 0; visibility: hidden;
+  }
   .stale-note {
     margin-top: 10px; padding: 11px 14px; border-radius: 8px;
     background: #fdf3e7; color: #b54708; font-size: 14px;
@@ -364,7 +369,17 @@
   .layout.solo { display: block; max-width: 720px; }
   .layout.solo .summary { display: none; }
 
-  #processing { text-align: center; padding: 64px 0 56px; animation: fadeIn .25s ease; }
+  /* While processing, the progress card alone sits in the middle of the
+     screen; 64px is the body's padding. */
+  .layout.busy {
+    display: flex; flex-direction: column; justify-content: center;
+    align-items: stretch; min-height: calc(100vh - 64px);
+    min-height: calc(100dvh - 64px);
+  }
+  .layout.busy .back, .layout.busy #event-name,
+  .layout.busy #event-meta { display: none; }
+
+  #processing { text-align: center; padding: 40px 0; animation: fadeIn .25s ease; }
   #processing h2 { margin: 18px 0 4px; font-size: 20px; }
   .proc-spin {
     width: 44px;
@@ -376,7 +391,6 @@
     animation: procSpin .8s linear infinite;
   }
   @keyframes procSpin { to { transform: rotate(360deg); } }
-  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
   #confirmation { animation: fadeIn .35s ease; }
 
   .conf-hero { text-align: center; padding: 24px 0 22px; }
@@ -540,8 +554,8 @@
 
     <div id="processing" class="hidden" role="status" aria-live="polite">
       <div class="proc-spin" aria-hidden="true"></div>
-      <h2>Payment received</h2>
-      <p class="meta">Confirming your booking. Please don't close or reload this page.</p>
+      <h2 id="proc-title">Processing your payment</h2>
+      <p class="meta">This takes a few seconds. Please don't close or reload this page.</p>
     </div>
 
     <div id="confirmation" class="hidden">
@@ -671,7 +685,7 @@
       <h2 class="pay-title">Payment details</h2>
       <p class="secure">🔒 Payments are secured and encrypted</p>
       <p class="meta hidden" id="pay-placeholder"></p>
-      <iframe id="pay-frame" class="hidden" title="Payment" scrolling="no"
+      <iframe id="pay-frame" class="hidden" title="Payment"
               style="width:100%;height:420px;border:0;display:block"></iframe>
       <div class="stale-note hidden" id="pay-stale">Updating your booking
         total…</div>
@@ -706,7 +720,7 @@
   // Same backend the other pages of this frontend use.
   var DEFAULT_API_BASE = "https://146.190.141.95";
 
-  // Display only: Stripe charges in the currency the backend sets.
+  // Display only: Authorize.Net charges in the currency the backend sets.
   var CURRENCY = "USD";
 
   // The add-on listing walks at most this many pages.
@@ -742,7 +756,7 @@
 
   var CREATE_URL = API_BASE + "/api/v1/bookings/create/";
 
-  // A booking with nothing to pay is confirmed here instead of on Stripe.
+  // A booking with nothing to pay is confirmed here without a card payment.
   var FREE_URL = API_BASE + "/api/v1/payments/free/";
 
   function ticketsUrl(id) {
@@ -1295,7 +1309,7 @@
   }
 
   function paymentUrl() {
-    var url = "checkout_payment.html?booking_id=" +
+    var url = "authorizenet_payment.html?booking_id=" +
       encodeURIComponent(state.booking.id);
 
     if (API_BASE) url += "&api=" + encodeURIComponent(API_BASE);
@@ -1662,7 +1676,7 @@
     var any = L.ticketItems(state.selection.tickets).length > 0;
 
     $("payment-section").classList.toggle("hidden",
-      confirmed || !formShown || !any || processing);
+      confirmed || (!formShown && !processing) || !any);
     // Name, email and phone appear once a ticket is chosen.
     $("details-section").classList.toggle("hidden", !any);
     // Ticketing Protection only makes sense with a ticket chosen.
@@ -1700,7 +1714,7 @@
   var SETTLE_AFTER_CLOSE_MS = 30000;   // the webhook can lag a little
   var SETTLE_SUBMITTED_MS = 180000;    // longer once a payment was submitted
 
-  // The payment form is checkout_payment.html in a frame under the booking
+  // The payment form is authorizenet_payment.html in a frame under the booking
   // details, so the customer never leaves this page.
   // The frame replaces the placeholder once there is a booking to pay.
   function showPaymentSection(visible) {
@@ -1741,17 +1755,27 @@
     } catch (e) {}
   }
 
-  // After the card is accepted: one calm screen instead of the form
-  // disappearing piece by piece, until the confirmation replaces it.
-  function showProcessing(on) {
+  // From Pay to the confirmation: one calm screen in place of the form.
+  // received: the payment went through and the booking is being confirmed.
+  function showProcessing(on, received) {
     var el = $("processing");
+    var section = $("payment-section");
     var wasOn = !el.classList.contains("hidden");
+
+    if (on) {
+      $("proc-title").textContent =
+        received ? "Payment received" : "Processing your payment";
+    }
+
     if (on === wasOn) return;
 
+    // The width is kept while the section is out of the page's flow.
+    section.style.width = on ? section.offsetWidth + "px" : "";
+    section.classList.toggle("parked", on);
     el.classList.toggle("hidden", !on);
     document.querySelector(".layout").classList.toggle("solo", on);
+    document.querySelector(".layout").classList.toggle("busy", on);
     $("booking-form").classList.toggle("hidden", on);
-    $("payment-section").classList.toggle("hidden", on);
 
     if (on) window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -1779,6 +1803,7 @@
     paymentOpen = false;
     state.paying = false;
     state.submitted = false;
+    showProcessing(false);
     loadIdleFrame();
   }
 
@@ -1789,7 +1814,7 @@
 
   function loadIdleFrame() {
     frameReady = false;
-    $("pay-frame").src = "checkout_payment.html?embed=1" +
+    $("pay-frame").src = "authorizenet_payment.html?embed=1" +
       (API_BASE ? "&api=" + encodeURIComponent(API_BASE) : "");
     showPaymentSection(true);
   }
@@ -1837,7 +1862,7 @@
   // Messages from the payment frame (same site only).
   window.addEventListener("message", function (event) {
     if (event.origin !== location.origin) return;
-    if (!event.data || event.data.source !== "stripe-payment") return;
+    if (!event.data || event.data.source !== "payment-frame") return;
 
     if (event.data.action === "ready") {
       frameReady = true;
@@ -1852,10 +1877,21 @@
 
     if (!payTimer) return;
 
+    // Pay was pressed; or the payment was refused and the form comes back.
+    if (event.data.action === "processing") {
+      clearStatus();
+      showProcessing(true, false);
+    }
+
+    if (event.data.action === "processing-end") {
+      showProcessing(false);
+      $("payment-section").scrollIntoView({ block: "center" });
+    }
+
     if (event.data.action === "submitted") {
       state.submitted = true;
       clearStatus();
-      showProcessing(true);
+      showProcessing(true, true);
       render();
 
       // Look often now: the confirmation should appear the moment it is paid.
@@ -2196,7 +2232,7 @@
       return;
     }
 
-    // Nothing to charge, so Stripe is never opened.
+    // Nothing to charge, so the payment form is never opened.
     if (L.isFree(state.booking)) {
       confirmFree();
       return;

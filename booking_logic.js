@@ -344,7 +344,7 @@
   }
 
   // Nothing to pay, e.g. a 100% code on every ticket: confirmed by the
-  // backend without going to Stripe.
+  // backend without a card payment.
   function isFree(booking) {
     return !!booking && toCents(booking.total_amount) === 0;
   }
