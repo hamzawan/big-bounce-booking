@@ -55,6 +55,8 @@
     --accent: #12603a;
     --bad: #b42318;
     --warn: #b54708;
+    /* The same fonts as inside Authorize.Net's card form. */
+    --font: "Century Gothic", "Segoe UI", Arial, sans-serif;
   }
 
   * { box-sizing: border-box; }
@@ -64,7 +66,9 @@
     padding: 32px 16px;
     background: var(--bg);
     color: var(--ink);
-    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font: 15px/1.5 var(--font);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
   }
 
   .card {
@@ -72,8 +76,9 @@
     margin: 0 auto;
     background: #fff;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: 16px;
     padding: 28px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .06);
   }
 
   h1 { font-size: 19px; margin: 0 0 20px; }
@@ -99,11 +104,11 @@
   .total {
     margin-top: 14px;
     padding-top: 14px;
-    border-top: 2px solid var(--ink);
+    border-top: 1px solid var(--line);
     display: flex;
     justify-content: space-between;
-    font-size: 19px;
-    font-weight: 650;
+    font-size: 15px;
+    font-weight: 600;
   }
 
   .meta {
@@ -119,7 +124,7 @@
     color: #30313d;
   }
 
-  label .optional { color: var(--muted); font-size: 13px; }
+  label .optional { color: var(--muted); font-size: 14px; }
 
   input {
     display: block;
@@ -142,41 +147,6 @@
     background: var(--bg);
     color: var(--muted);
     cursor: not-allowed;
-  }
-
-  /* After "Reserve tickets" a card-shaped skeleton (card number, expiry, CVC
-     and a pay button) stands in until the secure form is ready. */
-  #card-loader {
-    padding: 18px;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    background: #fff;
-  }
-
-  #card-loader .bar,
-  #card-loader .btn {
-    border-radius: 8px;
-    background: linear-gradient(90deg, #f1f3f5 25%, #e6e9ed 37%, #f1f3f5 63%);
-    background-size: 400% 100%;
-    animation: shimmer 1.4s ease infinite;
-  }
-
-  #card-loader .bar { height: 42px; }
-  #card-loader .bar.label { height: 10px; width: 90px; margin-bottom: 8px; border-radius: 5px; }
-  #card-loader .field { margin-bottom: 14px; }
-  #card-loader .two { display: flex; gap: 12px; }
-  #card-loader .two .field { flex: 1; }
-  #card-loader .btn { height: 46px; margin-top: 6px; }
-  #card-loader .note { display: block; margin-top: 12px; font-size: 13px;
-    color: var(--muted); text-align: center; }
-
-  @keyframes shimmer {
-    0%   { background-position: 100% 50%; }
-    100% { background-position: 0 50%; }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    #card-loader .bar, #card-loader .btn { animation: none; }
   }
 
   #pay {
@@ -207,20 +177,27 @@
     --crop-top: -13px;
     --crop-bottom: 18px;
     --head-h: calc(var(--popup-header) - var(--crop-top));
-    --card-h: 390px;
+    /* The form's usual height, so the box does not resize once it reports. */
+    --card-h: 288px;
     --shown-h: calc(var(--card-h) - var(--crop-top) - var(--crop-bottom));
+    /* Their loader sits 35% down their frame, which looks high. The frame is
+       made this much taller than the form so that the loader lands in the
+       middle of the area under the card header. The extra is cut off below
+       the Pay button and never seen. */
+    --frame-extra: calc((var(--card-h) * .15 - 7.5px) / .35);
+    --frame-h: calc(var(--card-h) + var(--frame-extra));
   }
-  /* The box around the card form, in the colours of the Stripe form used
-     before: dark grey text, light grey borders, green accent, 6px corners.
-     The fields themselves are Authorize.Net's and cannot be styled here. */
+  /* The box around the card form. The fields themselves are Authorize.Net's
+     and cannot be styled here. */
   #card-box {
     display: none;
-    margin-top: 14px;
+    position: relative;
+    margin-top: 16px;
     overflow: hidden;
-    border: 1px solid #e6e6e6;
-    border-radius: 6px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
     background: #fff;
-    box-shadow: 0 1px 1px rgba(0, 0, 0, .03), 0 3px 6px rgba(18, 42, 66, .05);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 6px 18px rgba(16, 24, 40, .07);
   }
   html.card-form #card-box { display: block; }
 
@@ -230,35 +207,101 @@
     z-index: 3;
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 10px;
     height: var(--head-h);
     margin-bottom: calc(-1 * var(--head-h));
-    padding: 0 14px;
-    border-top: 3px solid var(--accent);
-    background: #fff;
+    padding: 0 18px;
+    border-bottom: 1px solid #f0f1f3;
+    background: linear-gradient(180deg, #f4f9f6, #fff);
   }
   .card-title {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 11px;
     margin: 0;
     font-size: 15px;
-    font-weight: 600;
-    color: #30313d;
+    font-weight: 700;
+    color: var(--ink);
   }
-  .card-title svg { color: var(--accent); }
+  .card-icon {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    color: var(--accent);
+    background: #e2f1e9;
+  }
+  .card-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--accent);
+    background: #e2f1e9;
+  }
 
   #card-slot { height: 0; }
-  html.card-form #card-slot { height: var(--shown-h); }
+  html.card-form #card-slot,
+  html.loading #card-slot,
+  html.charging #card-slot { height: var(--shown-h); }
 
   .card-foot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
     margin: 0;
-    padding: 10px 14px;
-    border-top: 1px solid #e6e6e6;
-    background: #f7faf8;
-    font-size: 12.5px;
-    color: #6d6e78;
+    padding: 11px 14px;
+    border-top: 1px solid #f0f1f3;
+    background: #fafbfb;
+    font-size: 12px;
+    color: var(--muted);
     text-align: center;
   }
+  .card-foot svg { flex-shrink: 0; }
+
+  /* The one loader: while the form loads, and from "Pay now" to the
+     confirmation. Authorize.Net shows its own inside its frame when "Pay now"
+     is clicked, and that cannot be changed, so this one copies it: the same
+     image, words, font and position (35% down their frame, 45% and 44%
+     across). Check it if their loader ever looks different. */
+  #loader {
+    display: none;
+    position: absolute;
+    z-index: 5;
+    top: var(--head-h);
+    left: 0;
+    right: 0;
+    height: calc(var(--shown-h) - var(--head-h));
+    background: #fff;
+    font-size: 14px;
+    line-height: 20px;
+    color: #222;
+  }
+  html.loading #card-box, html.charging #card-box { display: block; }
+  html.loading #loader, html.charging #loader { display: block; }
+  html.charging #hold, html.charging #edit { visibility: hidden; }
+  #loader span {
+    position: absolute;
+    /* Where this point of their frame falls inside this box. */
+    --y: calc(var(--frame-h) * .35 - var(--crop-top) - var(--head-h));
+  }
+  .loader-image {
+    top: var(--y);
+    left: 45%;
+    width: 31px;
+    height: 31px;
+    background: url("data:image/gif;base64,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") no-repeat;
+  }
+  .loader-text { top: calc(var(--y) + 37px); left: 44%; }
+
+  .foot-busy, html.charging .foot-idle { display: none; }
+  html.charging .foot-busy { display: inline; }
 
   #AcceptUIBackground { display: none !important; }
 
@@ -278,7 +321,7 @@
   }
   #AcceptUIContainer iframe {
     display: block;
-    height: var(--card-h) !important;
+    height: var(--frame-h) !important;
     margin-top: calc(-1 * var(--crop-top));
   }
 
@@ -320,7 +363,7 @@
   /* ?embed=1: shown inside booking.html. Only the card form is shown there;
      the booking page already has the details and the total. */
   html.embed body { padding: 0; background: transparent; }
-  html.embed .card { max-width: none; border: 0; padding: 18px; border-radius: 0; background: transparent; }
+  html.embed .card { max-width: none; border: 0; padding: 2px 2px 20px; border-radius: 0; background: transparent; box-shadow: none; }
   html.embed h1, html.embed #summary,
   html.embed #edit, html.embed #back { display: none !important; }
   /* Name, email and phone are already asked for on the booking page and are
@@ -329,34 +372,14 @@
   html.embed form > h2 { margin-top: 14px; }
   html.embed { overflow: hidden; }
 
-  /* The amount, already filled in, as a tile above the card form. */
+  /* The amount, already filled in, as a quiet row above the card form. */
   html.embed .total {
-    margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--accent);
-    border-radius: 8px; font-size: 18px; background: #fff;
+    margin: 0 0 14px; padding: 0 2px 14px; border-top: 0;
+    border-bottom: 1px solid var(--line);
   }
-  #processing-overlay {
-    display: none;
-    position: fixed;
-    inset: 0;
-    z-index: 1000000;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    background: rgba(0, 0, 0, .55);
-  }
-  /* Inside the booking page, that page shows the progress instead. */
-  html.charging:not(.embed) #processing-overlay { display: flex; }
-  #processing-overlay p::before {
-    content: ""; display: block; width: 36px; height: 36px;
-    margin: 0 auto 12px; border: 4px solid var(--line);
-    border-top-color: var(--accent); border-radius: 50%;
-    animation: spin .8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  #processing-overlay p {
-    margin: 0; padding: 20px 26px; background: #fff; border-radius: 12px;
-    font-weight: 600; text-align: center;
-  }
+  html.embed #hold { margin: 0; }
+  /* A tight shadow: a wider one is cut off at the edge of the frame. */
+  html.embed #card-box { box-shadow: 0 1px 3px rgba(16, 24, 40, .08); }
   #card-idle { color: var(--muted); font-size: 14px; padding: 12px 14px;
     border: 1px dashed var(--line); border-radius: 8px; }
 </style>
@@ -410,30 +433,42 @@
 
     <p id="card-idle" class="hidden">The card field appears here as soon as
       your tickets and email are chosen.</p>
-    <div id="card-loader" class="hidden" aria-live="polite">
-      <div class="field"><div class="bar label"></div><div class="bar"></div></div>
-      <div class="two">
-        <div class="field"><div class="bar label"></div><div class="bar"></div></div>
-        <div class="field"><div class="bar label"></div><div class="bar"></div></div>
-      </div>
-      <div class="btn"></div>
-      <span class="note">Loading secure payment form…</span>
-    </div>
-
     <div id="card-box">
       <div class="card-head">
         <h2 class="card-title">
-          <svg width="20" height="16" viewBox="0 0 20 16" fill="none"
-               stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <rect x="1" y="1" width="18" height="14" rx="2.5"/>
-            <path d="M1 6h18M4.5 11h4"/>
-          </svg>
+          <span class="card-icon">
+            <svg width="20" height="16" viewBox="0 0 20 16" fill="none"
+                 stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+              <rect x="1" y="1" width="18" height="14" rx="2.5"/>
+              <path d="M1 6h18M4.5 11h4"/>
+            </svg>
+          </span>
           Card details
         </h2>
+        <span class="card-badge">
+          <svg width="11" height="13" viewBox="0 0 12 14" fill="none"
+               stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <rect x="1" y="6" width="10" height="7" rx="1.5"/>
+            <path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/>
+          </svg>
+          Secure
+        </span>
       </div>
       <div id="card-slot"></div>
-      <p class="card-foot">🔒 Your card details go directly to Authorize.Net
-        over an encrypted connection.</p>
+      <p class="card-foot">
+        <svg width="11" height="13" viewBox="0 0 12 14" fill="none"
+             stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <rect x="1" y="6" width="10" height="7" rx="1.5"/>
+          <path d="M3.5 6V4a2.5 2.5 0 0 1 5 0v2"/>
+        </svg>
+        <span class="foot-idle">Your card details go directly to Authorize.Net
+          over an encrypted connection.</span>
+        <span class="foot-busy">Please don't close or reload this page.</span>
+      </p>
+      <div id="loader" role="status">
+        <span class="loader-image" aria-hidden="true"></span>
+        <span class="loader-text">Loading...</span>
+      </div>
     </div>
 
     <!-- Never shown: AcceptUI.js takes its settings from this button, which
@@ -452,10 +487,6 @@
 
 <div class="pay-tint hue" aria-hidden="true"></div>
 <div class="pay-tint darken" aria-hidden="true"></div>
-
-<div id="processing-overlay" role="status">
-  <p>Processing your payment…<br>Please do not close this page.</p>
-</div>
 
 <script src="config.js"></script>
 <script>
@@ -1013,9 +1044,9 @@
     }
   }
 
-  // The box loader stands in for the card form until it is ready.
+  // The loader stands in for the card form until it is ready.
   function showLoader(on) {
-    document.getElementById("card-loader").classList.toggle("hidden", !on);
+    document.documentElement.classList.toggle("loading", on);
   }
 
   // ---- AcceptUI --------------------------------------------------
@@ -1079,6 +1110,11 @@
     style.setProperty("--card-x", (box.left + window.scrollX) + "px");
     style.setProperty("--card-y", (box.top + window.scrollY) + "px");
     style.setProperty("--card-w", box.width + "px");
+
+    // The keyboard must not reach the card form behind the loader. Checked
+    // here too because AcceptUI.js builds a new frame after each answer.
+    var card = document.getElementById("AcceptUIContainer");
+    if (card) card.inert = document.documentElement.classList.contains("charging");
   }
 
   window.addEventListener("resize", placeCard);
@@ -1087,15 +1123,17 @@
     new ResizeObserver(placeCard).observe(document.querySelector(".card"));
   }
 
-  // While a payment is processing, the booking page puts its progress screen
-  // in place of the form, so the booking cannot be changed under the charge.
-  // quiet leaves that screen up.
+  // The loader over the card form. While it is up the booking page locks the
+  // booking, so it cannot be changed under the charge. quiet does not tell
+  // that page.
   function setCharging(on, quiet) {
     var root = document.documentElement;
 
     if (root.classList.contains("charging") === on) return;
 
     root.classList.toggle("charging", on);
+
+    placeCard();
     if (!quiet) tellOpener(on ? "processing" : "processing-end");
   }
 
@@ -1305,19 +1343,24 @@
   function waitForPaid() {
     busy = true;
     settled = true;
-    setCharging(false, true);
+    clearStatus();
+    form.classList.remove("hidden");   // the loader is inside it
+    setCharging(true, true);   // the same loader stays up
     tellOpener("submitted");
     refreshForm();
-    form.classList.add("hidden");
-    document.getElementById("hold").classList.add("hidden");
-    document.getElementById("edit").classList.add("hidden");
-    say("info", "Payment received. Confirming your booking…");
 
     poll(Date.now() + POLL_TIMEOUT_MS, function () {
+      stopConfirming();
       say("warn", "Your payment was received and is still being " +
         "confirmed. Please do not pay again. Reload this page later to " +
         "check, or contact us if it does not update.");
     });
+  }
+
+  // Takes the loader and the form away so a message can stand in their place.
+  function stopConfirming() {
+    setCharging(false, true);
+    form.classList.add("hidden");
   }
 
   function poll(deadline, timedOut) {
@@ -1331,6 +1374,9 @@
         var status = res.body && res.body.status;
 
         if (res.status === 200 && status === "paid") {
+          // Inside the booking page the loader stays until that page shows
+          // the confirmation.
+          if (!embedded) stopConfirming();
           say("ok", "Payment confirmed. Your booking is paid and your " +
             "tickets have been issued.");
           showBackLink("ok");
@@ -1339,6 +1385,7 @@
         }
 
         if (res.status === 200 && status !== "pending") {
+          stopConfirming();
           say("warn", "Your payment was received, but the booking is " +
             status + ". Please contact us; you will not be charged twice.");
           return;

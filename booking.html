@@ -37,6 +37,8 @@
     --accent: #12603a;
     --bad: #b42318;
     --warn: #b54708;
+    /* The same fonts as inside Authorize.Net's card form. */
+    --font: "Century Gothic", "Segoe UI", Arial, sans-serif;
   }
 
   * { box-sizing: border-box; }
@@ -46,7 +48,9 @@
     padding: 32px 16px;
     background: var(--bg);
     color: var(--ink);
-    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font: 15px/1.5 var(--font);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
   }
 
   .layout {
@@ -62,8 +66,9 @@
     min-width: 0;
     background: #fff;
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: 16px;
     padding: 24px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .06);
   }
 
   .summary { position: sticky; top: 16px; }
@@ -71,14 +76,11 @@
   /* Payment form under the booking details; dimmed while the booking has
      unsaved changes, so a stale total can never be paid. */
   #payment-section { margin-top: 24px; border-top: 1px solid var(--line); position: relative; }
-  .pay-title { font-size: 22px; margin: 18px 0 4px; }
-  .secure { margin: 0 0 14px; color: #12603a; font-size: 14px; }
-  #pay-frame { border: 1px solid var(--line) !important; border-radius: 12px; padding: 0; }
-  /* Out of sight while a payment is processing, but still laid out: the card
-     form inside the frame cannot size itself when it is not displayed. */
-  #payment-section.parked {
-    position: absolute; left: -10000px; top: 0; visibility: hidden;
-  }
+  .pay-title { font-size: 17px; margin: 22px 0 14px; }
+  #pay-frame { padding: 0; }
+  /* While a payment is processing, the booking cannot be changed. */
+  #booking-form, .summary { transition: opacity .25s ease; }
+  .layout.paying #booking-form, .layout.paying .summary { opacity: .45; }
   .stale-note {
     margin-top: 10px; padding: 11px 14px; border-radius: 8px;
     background: #fdf3e7; color: #b54708; font-size: 14px;
@@ -369,28 +371,6 @@
   .layout.solo { display: block; max-width: 720px; }
   .layout.solo .summary { display: none; }
 
-  /* While processing, the progress card alone sits in the middle of the
-     screen; 64px is the body's padding. */
-  .layout.busy {
-    display: flex; flex-direction: column; justify-content: center;
-    align-items: stretch; min-height: calc(100vh - 64px);
-    min-height: calc(100dvh - 64px);
-  }
-  .layout.busy .back, .layout.busy #event-name,
-  .layout.busy #event-meta { display: none; }
-
-  #processing { text-align: center; padding: 40px 0; animation: fadeIn .25s ease; }
-  #processing h2 { margin: 18px 0 4px; font-size: 20px; }
-  .proc-spin {
-    width: 44px;
-    height: 44px;
-    margin: 0 auto;
-    border: 4px solid #e5e7eb;
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: procSpin .8s linear infinite;
-  }
-  @keyframes procSpin { to { transform: rotate(360deg); } }
   #confirmation { animation: fadeIn .35s ease; }
 
   .conf-hero { text-align: center; padding: 24px 0 22px; }
@@ -552,12 +532,6 @@
     <h1 id="event-name">Loading…</h1>
     <p class="meta" id="event-meta"></p>
 
-    <div id="processing" class="hidden" role="status" aria-live="polite">
-      <div class="proc-spin" aria-hidden="true"></div>
-      <h2 id="proc-title">Processing your payment</h2>
-      <p class="meta">This takes a few seconds. Please don't close or reload this page.</p>
-    </div>
-
     <div id="confirmation" class="hidden">
       <div class="conf-hero">
         <div class="conf-badge" aria-hidden="true">✓</div>
@@ -683,7 +657,6 @@
 
     <section id="payment-section" class="hidden">
       <h2 class="pay-title">Payment details</h2>
-      <p class="secure">🔒 Payments are secured and encrypted</p>
       <p class="meta hidden" id="pay-placeholder"></p>
       <iframe id="pay-frame" class="hidden" title="Payment"
               style="width:100%;height:420px;border:0;display:block"></iframe>
@@ -1128,7 +1101,7 @@
       (free ? "Total" : "Total paid") + '</span><span>' + money(booking.total_amount) +
       '</span></div>');
 
-    showProcessing(false);   // first: it would otherwise bring the form back
+    setPaying(false);
     $("booking-form").classList.add("hidden");
     $("payment-section").classList.add("hidden");
     document.querySelector(".layout").classList.add("solo");
@@ -1672,11 +1645,11 @@
   function showPaymentWhenTickets() {
     var confirmed = !$("confirmation").classList.contains("hidden");
     var formShown = !$("booking-form").classList.contains("hidden");
-    var processing = !$("processing").classList.contains("hidden");
+    var paying = document.querySelector(".layout").classList.contains("paying");
     var any = L.ticketItems(state.selection.tickets).length > 0;
 
     $("payment-section").classList.toggle("hidden",
-      confirmed || (!formShown && !processing) || !any);
+      confirmed || (!formShown && !paying) || !any);
     // Name, email and phone appear once a ticket is chosen.
     $("details-section").classList.toggle("hidden", !any);
     // Ticketing Protection only makes sense with a ticket chosen.
@@ -1755,29 +1728,13 @@
     } catch (e) {}
   }
 
-  // From Pay to the confirmation: one calm screen in place of the form.
-  // received: the payment went through and the booking is being confirmed.
-  function showProcessing(on, received) {
-    var el = $("processing");
-    var section = $("payment-section");
-    var wasOn = !el.classList.contains("hidden");
-
-    if (on) {
-      $("proc-title").textContent =
-        received ? "Payment received" : "Processing your payment";
-    }
-
-    if (on === wasOn) return;
-
-    // The width is kept while the section is out of the page's flow.
-    section.style.width = on ? section.offsetWidth + "px" : "";
-    section.classList.toggle("parked", on);
-    el.classList.toggle("hidden", !on);
-    document.querySelector(".layout").classList.toggle("solo", on);
-    document.querySelector(".layout").classList.toggle("busy", on);
-    $("booking-form").classList.toggle("hidden", on);
-
-    if (on) window.scrollTo({ top: 0, behavior: "smooth" });
+  // From Pay to the confirmation the payment frame shows the loader; this
+  // page only locks the booking meanwhile.
+  function setPaying(on) {
+    document.querySelector(".layout").classList.toggle("paying", on);
+    $("booking-form").inert = on;
+    document.querySelector(".summary").inert = on;
+    $("back").inert = on;
   }
 
   function openPayment() {
@@ -1803,7 +1760,7 @@
     paymentOpen = false;
     state.paying = false;
     state.submitted = false;
-    showProcessing(false);
+    setPaying(false);
     loadIdleFrame();
   }
 
@@ -1850,7 +1807,7 @@
       if (state.submitted && Date.now() - closedAt > SETTLE_SUBMITTED_MS) {
         stopWatching();
         state.submitted = true;   // stay locked: a payment is still arriving
-        showProcessing(false);
+        setPaying(false);
         showPaymentSection(false);
         say("warn", "Your payment was received and is still being confirmed. " +
           "Please do not pay again. Reload this page in a minute to check.");
@@ -1880,18 +1837,18 @@
     // Pay was pressed; or the payment was refused and the form comes back.
     if (event.data.action === "processing") {
       clearStatus();
-      showProcessing(true, false);
+      setPaying(true);
     }
 
     if (event.data.action === "processing-end") {
-      showProcessing(false);
+      setPaying(false);
       $("payment-section").scrollIntoView({ block: "center" });
     }
 
     if (event.data.action === "submitted") {
       state.submitted = true;
       clearStatus();
-      showProcessing(true, true);
+      setPaying(true);
       render();
 
       // Look often now: the confirmation should appear the moment it is paid.
